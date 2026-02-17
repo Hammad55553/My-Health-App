@@ -9,6 +9,8 @@ import {
     Platform,
     Alert,
     RefreshControl,
+    Animated,
+    Dimensions
 } from 'react-native';
 import { onSnapshot } from '@react-native-firebase/firestore';
 import { colors, spacing } from '../theme';
@@ -16,23 +18,48 @@ import Share from 'react-native-share';
 import { Calendar } from 'react-native-calendars';
 import {
     Share2, Clock, Activity, Droplet, Trash2, Pencil,
-    Calendar as CalendarIcon, ChevronUp, ChevronDown, BarChart2, ChevronLeft
+    Calendar as CalendarIcon, ChevronUp, ChevronDown, BarChart2, ChevronLeft, MoreVertical
 } from 'lucide-react-native';
 import { getRecentRecordsQuery, HealthRecord, MealStatus, deleteHealthRecord } from '../services/healthService';
 import ViewShot, { captureRef } from 'react-native-view-shot';
 import ConfirmationModal from '../components/ConfirmationModal';
 import Toast, { ToastRef } from '../components/Toast';
+import { getSugarLevelInfo } from '../utils/healthUtils';
+import Svg, { Defs, LinearGradient, Stop, Rect, Circle } from 'react-native-svg';
+
+const { width } = Dimensions.get('window');
 
 interface DayGroup {
     dateTitle: string;
     records: HealthRecord[];
 }
 
-const DayCard = ({ day, navigation, onDelete }: { day: DayGroup, navigation: any, onDelete: (id: string) => void }) => {
+const DayCard = ({ day, navigation, onDelete, index }: { day: DayGroup, navigation: any, onDelete: (id: string) => void, index: number }) => {
+    const slideAnim = useRef(new Animated.Value(50)).current;
+    const fadeAnim = useRef(new Animated.Value(0)).current;
+
+    useEffect(() => {
+        Animated.parallel([
+            Animated.timing(fadeAnim, {
+                toValue: 1,
+                duration: 600,
+                delay: index * 100,
+                useNativeDriver: true,
+            }),
+            Animated.spring(slideAnim, {
+                toValue: 0,
+                friction: 6,
+                tension: 40,
+                delay: index * 100,
+                useNativeDriver: true,
+            })
+        ]).start();
+    }, []);
+
     const viewShotRef = useRef<any>(null);
     const [isCapturing, setIsCapturing] = useState(false);
 
-    const formatMealStatus = (status?: MealStatus) => {
+    const formatMealStatus = (status?: MealStatus | null) => {
         switch (status) {
             case 'fasting': return 'Fasting';
             case 'after_meal': return 'Post-Meal';
@@ -42,15 +69,8 @@ const DayCard = ({ day, navigation, onDelete }: { day: DayGroup, navigation: any
         }
     };
 
-    const getSugarLevel = (value: number | undefined, mealStatus?: MealStatus) => {
-        if (!value) return { color: colors.text.secondary };
-        if (value < 70) return { color: '#8B4513' }; // Brown for Low
-
-        let highLimit = 140;
-        if (mealStatus === 'fasting' || mealStatus === 'before_meal') highLimit = 100;
-
-        if (value > highLimit) return { color: colors.danger }; // Red for High
-        return { color: colors.success }; // Green for Normal
+    const getSugarLevel = (value: number | null | undefined, mealStatus?: MealStatus | null) => {
+        return getSugarLevelInfo(value ?? undefined, mealStatus ?? undefined);
     };
 
     const handleShareImage = async () => {
@@ -86,28 +106,45 @@ const DayCard = ({ day, navigation, onDelete }: { day: DayGroup, navigation: any
     };
 
     return (
-        <View style={styles.dayCardContainer}>
+        <Animated.View style={[styles.dayCardContainer, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
             <View style={styles.cardActionRow}>
                 <TouchableOpacity onPress={handleShareImage} style={styles.shareAction}>
                     <Share2 size={14} color={colors.primary} />
-                    <Text style={styles.shareActionText}>Share Report Image</Text>
+                    <Text style={styles.shareActionText}>Share Report</Text>
                 </TouchableOpacity>
             </View>
 
-            <ViewShot ref={viewShotRef} options={{ format: 'png', quality: 0.9 }}>
+            <ViewShot ref={viewShotRef} options={{ format: 'png', quality: 0.9 }} style={{ backgroundColor: colors.background }}>
                 <View style={styles.dayCard}>
-                    <View style={styles.cardHeader}>
-                        <Text style={styles.dateTitle}>{day.dateTitle}</Text>
+                    {/* Decorative Header */}
+                    <View style={styles.cardHeaderDecoration}>
+                        <Svg height="100%" width="100%">
+                            <Defs>
+                                <LinearGradient id="headerGrad" x1="0" y1="0" x2="1" y2="0">
+                                    <Stop offset="0" stopColor={colors.primary} stopOpacity="0.1" />
+                                    <Stop offset="1" stopColor="#fff" stopOpacity="0" />
+                                </LinearGradient>
+                            </Defs>
+                            <Rect x="0" y="0" width="100%" height="100%" fill="url(#headerGrad)" />
+                        </Svg>
                     </View>
 
-                    <View style={styles.table}>
+                    <View style={styles.cardHeader}>
+                        <View style={styles.dateBadge}>
+                            <CalendarIcon size={14} color={colors.primary} />
+                            <Text style={styles.dateTitle}>{day.dateTitle}</Text>
+                        </View>
+                        {/* <Text style={styles.recordCount}>{day.records.length} Readings</Text> */}
+                    </View>
+
+                    <View style={styles.recordList}>
                         <View style={styles.tableHeader}>
-                            <View style={[styles.col, { flex: 1.2 }]}><Text style={styles.headerText}>Time</Text></View>
-                            <View style={styles.col}><Text style={styles.headerText}>Sugar</Text></View>
-                            <View style={styles.col}><Text style={styles.headerText}>Status</Text></View>
-                            <View style={styles.col}><Text style={styles.headerText}>Insulin</Text></View>
+                            <Text style={[styles.colHeader, { flex: 1.2 }]}>TIME</Text>
+                            <Text style={[styles.colHeader, { flex: 1 }]}>GLUCOSE</Text>
+                            <View style={styles.col}><Text style={styles.colHeader}>Status</Text></View>
+                            <View style={styles.col}><Text style={styles.colHeader}>Insulin</Text></View>
                             {!isCapturing && (
-                                <View style={[styles.col, { flex: 0.6 }]}><Text style={styles.headerText}></Text></View>
+                                <View style={[styles.col, { flex: 0.6 }]}><Text style={styles.colHeader}></Text></View>
                             )}
                         </View>
 
@@ -132,15 +169,28 @@ const DayCard = ({ day, navigation, onDelete }: { day: DayGroup, navigation: any
                                         })()}
                                     </View>
                                     <View style={styles.col}>
-                                        <Text style={styles.statusText}>{formatMealStatus(record.mealStatus)}</Text>
+                                        {(() => {
+                                            const getStatusColor = (s?: MealStatus | null) => {
+                                                switch (s) {
+                                                    case 'fasting': return '#1565C0';
+                                                    case 'after_meal': return '#2E7D32';
+                                                    case 'before_meal': return '#EF6C00';
+                                                    default: return '#616161';
+                                                }
+                                            };
+                                            const color = getStatusColor(record.mealStatus);
+                                            return (
+                                                <Text style={[styles.statusText, { color: color, fontWeight: '600' }]}>{formatMealStatus(record.mealStatus)}</Text>
+                                            );
+                                        })()}
                                     </View>
                                     <View style={styles.col}>
                                         <Text style={[styles.valueText, { color: colors.accent.insulin }]}>
                                             {record.insulinUnits || (record.type === 'insulin' && record.value) || '-'}
                                         </Text>
                                         {(record.insulinUnits || record.insulinType) && (
-                                            <Text style={[styles.statusText, { fontSize: 8 }]}>
-                                                {record.insulinType || 'Insulin'}
+                                            <Text style={[styles.insulinType, { fontSize: 9 }]}>
+                                                {record.insulinType || 'Units'}
                                             </Text>
                                         )}
                                     </View>
@@ -160,23 +210,30 @@ const DayCard = ({ day, navigation, onDelete }: { day: DayGroup, navigation: any
                     </View>
 
                     {/* Lab Style Reference Range */}
-                    <View style={styles.referenceRange}>
-                        <View style={styles.refItem}>
-                            <View style={[styles.refDot, { backgroundColor: '#8B4513' }]} />
-                            <Text style={styles.refText}>Low: &lt;70</Text>
-                        </View>
-                        <View style={styles.refItem}>
-                            <View style={[styles.refDot, { backgroundColor: colors.success }]} />
-                            <Text style={styles.refText}>Normal: 70-140</Text>
-                        </View>
-                        <View style={styles.refItem}>
-                            <View style={[styles.refDot, { backgroundColor: colors.danger }]} />
-                            <Text style={styles.refText}>High: &gt;140</Text>
+                    <View style={styles.referenceRangeContainer}>
+                        <Text style={styles.referenceHeader}>Glucose Reference Ranges (mg/dL)</Text>
+                        <View style={styles.referenceRange}>
+                            <View style={styles.refItem}>
+                                <View style={[styles.refDot, { backgroundColor: colors.low }]} />
+                                <Text style={styles.refText}><Text style={{ fontWeight: '700' }}>Low:</Text> &lt;70</Text>
+                            </View>
+                            <View style={styles.refItem}>
+                                <View style={[styles.refDot, { backgroundColor: '#388E3C' }]} />
+                                <Text style={styles.refText}><Text style={{ fontWeight: '700' }}>Normal:</Text> 70-130</Text>
+                            </View>
+                            <View style={styles.refItem}>
+                                <View style={[styles.refDot, { backgroundColor: '#F57C00' }]} />
+                                <Text style={styles.refText}><Text style={{ fontWeight: '700' }}>High:</Text> &gt;130</Text>
+                            </View>
+                            <View style={styles.refItem}>
+                                <View style={[styles.refDot, { backgroundColor: colors.danger }]} />
+                                <Text style={styles.refText}><Text style={{ fontWeight: '700' }}>Critical:</Text> &gt;180</Text>
+                            </View>
                         </View>
                     </View>
                 </View>
             </ViewShot>
-        </View>
+        </Animated.View>
     );
 };
 
@@ -223,6 +280,9 @@ const HistoryScreen = ({ navigation, route }: any) => {
                 });
                 setRecords(data);
             }
+        }, error => {
+            console.error('Error fetching history:', error);
+            Alert.alert('History Error', 'Pura record load karne me masla aa raha ha.');
         });
 
         return () => {
@@ -243,6 +303,12 @@ const HistoryScreen = ({ navigation, route }: any) => {
                 : new Date(record.timestamp);
 
             if (isNaN(dateVal.getTime())) return;
+
+            // Filter out non-sugar/insulin related records
+            // This prevents "ghost" rows when height/weight/bp are added
+            if (['weight', 'height', 'bloodPressure'].includes(record.type)) return;
+            // Also filter unified records that have no sugar/insulin data
+            if (record.type === 'unified' && record.glucoseValue == null && record.insulinUnits == null) return;
 
             const dateStr = dateVal.toISOString().split('T')[0];
             if (selectedFilterDate && dateStr !== selectedFilterDate) return;
@@ -380,7 +446,7 @@ const HistoryScreen = ({ navigation, route }: any) => {
                     </View>
                 ) : (
                     groupedRecords.map((day, index) => (
-                        <DayCard key={index} day={day} navigation={navigation} onDelete={handleDeletePress} />
+                        <DayCard key={index} day={day} navigation={navigation} onDelete={handleDeletePress} index={index} />
                     ))
                 )}
             </ScrollView>
@@ -404,6 +470,7 @@ const styles = StyleSheet.create({
     },
     scrollContent: {
         padding: spacing.m,
+        paddingBottom: 130,
     },
     header: {
         flexDirection: 'row',
@@ -425,6 +492,8 @@ const styles = StyleSheet.create({
         backgroundColor: colors.background,
         justifyContent: 'center',
         alignItems: 'center',
+        borderWidth: 1,
+        borderColor: colors.borderColor,
     },
     headerTitle: {
         fontSize: 22,
@@ -443,6 +512,8 @@ const styles = StyleSheet.create({
         backgroundColor: colors.primary + '10',
         justifyContent: 'center',
         alignItems: 'center',
+        borderWidth: 1,
+        borderColor: colors.borderColor,
     },
     reportButtonActive: {
         backgroundColor: colors.primary,
@@ -450,7 +521,7 @@ const styles = StyleSheet.create({
     calendarContainer: {
         backgroundColor: '#fff',
         borderBottomWidth: 1,
-        borderBottomColor: colors.border + '40',
+        borderBottomColor: colors.borderColor,
         paddingBottom: spacing.s,
     },
     filterBar: {
@@ -474,90 +545,147 @@ const styles = StyleSheet.create({
     },
     dayCardContainer: {
         marginBottom: spacing.l,
-    },
-    dayCard: {
-        backgroundColor: '#fff', // Solid background for image capture
-        borderRadius: 20,
-        padding: spacing.m,
-        shadowColor: '#000',
+        shadowColor: "#000",
         shadowOffset: { width: 0, height: 4 },
         shadowOpacity: 0.1,
         shadowRadius: 12,
         elevation: 5,
+    },
+    dayCard: {
+        backgroundColor: '#fff',
+        borderRadius: 24,
+        overflow: 'hidden',
         borderWidth: 1,
-        borderColor: colors.border + '50',
+        borderColor: colors.borderColor,
+    },
+    cardHeaderDecoration: {
+        height: 80,
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
     },
     cardHeader: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
-        marginBottom: spacing.m,
-        borderBottomWidth: 1,
-        borderBottomColor: colors.border,
-        paddingBottom: spacing.s,
+        padding: spacing.m,
+        paddingBottom: 0,
+    },
+    dateBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        backgroundColor: colors.primary + '10',
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: 20,
     },
     dateTitle: {
-        fontSize: 16,
-        fontWeight: 'bold',
-        color: colors.text.primary,
+        fontSize: 14,
+        fontWeight: '700',
+        color: colors.primary,
     },
-    table: {
-        borderRadius: 12,
-        overflow: 'hidden',
+    recordCount: {
+        fontSize: 12,
+        color: colors.text.secondary,
+        fontWeight: '600',
+    },
+    recordList: {
+        marginTop: spacing.m,
     },
     tableHeader: {
         flexDirection: 'row',
-        backgroundColor: colors.background,
-        paddingVertical: 10,
-        borderBottomWidth: 2,
-        borderBottomColor: colors.border,
+        paddingHorizontal: spacing.m,
+        marginBottom: 8,
     },
-    headerText: {
-        fontSize: 12,
-        fontWeight: 'bold',
+    colHeader: {
+        fontSize: 11,
+        fontWeight: '700',
         color: colors.text.secondary,
-        textAlign: 'center',
         textTransform: 'uppercase',
+        letterSpacing: 0.5,
+        textAlign: 'center',
     },
     row: {
         flexDirection: 'row',
-        paddingVertical: 12,
-        borderBottomWidth: 1,
-        borderBottomColor: colors.border + '50',
         alignItems: 'center',
-        backgroundColor: '#fff',
+        paddingVertical: 12,
+        paddingHorizontal: spacing.m,
+        borderBottomWidth: 1,
+        borderBottomColor: '#F5F5F5',
     },
     col: {
         flex: 1,
         alignItems: 'center',
+        justifyContent: 'center',
     },
     timeText: {
-        fontSize: 12,
-        color: colors.text.primary,
-        fontWeight: '600',
-    },
-    valueText: {
-        fontSize: 15,
-        fontWeight: 'bold',
-    },
-    statusText: {
-        fontSize: 11,
+        fontSize: 13,
         color: colors.text.secondary,
         fontWeight: '500',
     },
+    valueText: {
+        fontSize: 15,
+        fontWeight: '700',
+        color: colors.text.primary,
+    },
+    statusText: {
+        fontSize: 11,
+        paddingHorizontal: 8,
+        paddingVertical: 2,
+        borderRadius: 4,
+        overflow: 'hidden',
+        textAlign: 'center',
+    },
+    insulinType: {
+        color: colors.text.secondary,
+        marginTop: 2,
+    },
+    cardActionRow: {
+        flexDirection: 'row',
+        justifyContent: 'flex-end',
+        paddingHorizontal: 4,
+        marginBottom: 8,
+    },
+    shareAction: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        backgroundColor: colors.primary + '15',
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: 20,
+    },
+    shareActionText: {
+        fontSize: 12,
+        fontWeight: '600',
+        color: colors.primary,
+    },
+    // Reference range styles...
+    referenceRangeContainer: {
+        padding: spacing.m,
+        backgroundColor: '#F8F9FA',
+        // borderTopWidth: 1,
+        borderTopColor: colors.borderColor,
+    },
+    referenceHeader: {
+        fontSize: 11,
+        fontWeight: '700',
+        color: colors.text.secondary,
+        marginBottom: 8,
+        textTransform: 'uppercase',
+        letterSpacing: 0.5,
+    },
     referenceRange: {
         flexDirection: 'row',
-        justifyContent: 'center',
-        gap: spacing.m,
-        marginTop: spacing.m,
-        borderTopWidth: 1,
-        borderTopColor: colors.border + '50',
-        paddingTop: spacing.s,
+        flexWrap: 'wrap',
+        gap: 16,
     },
     refItem: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 4,
+        gap: 6,
     },
     refDot: {
         width: 8,
@@ -565,29 +693,8 @@ const styles = StyleSheet.create({
         borderRadius: 4,
     },
     refText: {
-        fontSize: 10,
+        fontSize: 11,
         color: colors.text.secondary,
-        fontWeight: '600',
-    },
-    cardActionRow: {
-        flexDirection: 'row',
-        justifyContent: 'flex-end',
-        marginBottom: spacing.xs,
-        paddingHorizontal: spacing.s,
-    },
-    shareAction: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        backgroundColor: colors.primary + '15',
-        paddingVertical: 6,
-        paddingHorizontal: 12,
-        borderRadius: 12,
-    },
-    shareActionText: {
-        fontSize: 12,
-        color: colors.primary,
-        fontWeight: 'bold',
     },
     emptyState: {
         alignItems: 'center',

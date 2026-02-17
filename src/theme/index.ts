@@ -5,6 +5,7 @@ export const colors = {
     danger: '#E74C3C', // Medical Red (High)
     warning: '#F39C12', // Warm Orange (Warning)
     info: '#3498DB', // Bright Blue (Info)
+    low: '#8B4513', // Brown (Low)
 
     background: '#F8F9FA', // Off-white background
     surface: '#FFFFFF',
@@ -17,6 +18,7 @@ export const colors = {
     },
 
     border: '#EDF2F4',
+    borderColor: '#cbcecfff',
 
     accent: {
         blood: '#EF233C', // Sharp Red for glucose

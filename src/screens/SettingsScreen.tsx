@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
     View,
     Text,
@@ -7,26 +7,38 @@ import {
     TouchableOpacity,
     Switch,
     ScrollView,
+    Image,
+    Animated,
+    Dimensions,
+    Alert,
+    ActivityIndicator
 } from 'react-native';
 import { colors, spacing } from '../theme';
-import { Bell, User, Shield, Info, LogOut, MessageSquare, Edit2, Save } from 'lucide-react-native';
+import { Bell, User, Shield, Info, LogOut, MessageSquare, Edit2, Save, ChevronRight, Smartphone, Star } from 'lucide-react-native';
 import notifee, { AndroidImportance } from '@notifee/react-native';
 import { getAuth, signOut } from '@react-native-firebase/auth';
 import { onSnapshot } from '@react-native-firebase/firestore';
 import { getUserProfile, updateUserProfile } from '../services/healthService';
 import Toast from '../components/Toast';
-import { TextInput } from 'react-native-gesture-handler';
 import { TextInput as RNTextInput } from 'react-native';
+import Svg, { Defs, LinearGradient, Stop, Rect } from 'react-native-svg';
 
-const SettingsScreen = () => {
+const { width } = Dimensions.get('window');
+
+const SettingsScreen = ({ navigation }: any) => {
     const auth = getAuth();
     const [reminders, setReminders] = useState(true);
     const [name, setName] = useState('');
+    const [photoURL, setPhotoURL] = useState('');
     const [isEditing, setIsEditing] = useState(false);
     const [loading, setLoading] = useState(false);
     const toastRef = React.useRef<any>(null);
 
-    React.useEffect(() => {
+    // Animations
+    const fadeAnim = useRef(new Animated.Value(0)).current;
+    const slideAnim = useRef(new Animated.Value(50)).current;
+
+    useEffect(() => {
         const user = auth.currentUser;
         if (!user) return;
 
@@ -34,8 +46,24 @@ const SettingsScreen = () => {
             if (doc.exists()) {
                 const data = doc.data();
                 setName(data?.displayName || '');
+                setPhotoURL(data?.photoURL || '');
             }
         });
+
+        // Start Entrance Animation
+        Animated.parallel([
+            Animated.timing(fadeAnim, {
+                toValue: 1,
+                duration: 800,
+                useNativeDriver: true,
+            }),
+            Animated.spring(slideAnim, {
+                toValue: 0,
+                friction: 6,
+                tension: 40,
+                useNativeDriver: true,
+            })
+        ]).start();
 
         return () => unsubscribe();
     }, []);
@@ -44,7 +72,7 @@ const SettingsScreen = () => {
         if (!name.trim()) return;
         setLoading(true);
         try {
-            await updateUserProfile(name.trim());
+            await updateUserProfile(name.trim(), photoURL.trim());
             setIsEditing(false);
             toastRef.current?.show('Profile updated successfully!', 'success');
         } catch (error: any) {
@@ -54,11 +82,49 @@ const SettingsScreen = () => {
         }
     };
 
-    const SettingItem = ({ icon: Icon, title, subtitle, onValueChange, value, type }: any) => (
-        <View style={styles.item}>
+    const handleTestNotification = async () => {
+        const channelId = await notifee.createChannel({
+            id: 'test_channel',
+            name: 'Test Channel',
+            importance: AndroidImportance.HIGH,
+        });
+
+        toastRef.current?.show('Notification scheduled in 5 seconds. Close the app to test!', 'info');
+
+        setTimeout(async () => {
+            await notifee.displayNotification({
+                title: 'Test Notification 🔔',
+                body: 'Ye notification background check ke liye ha!',
+                android: {
+                    channelId,
+                    importance: AndroidImportance.HIGH,
+                    pressAction: { id: 'default' },
+                },
+            });
+        }, 5000);
+    };
+
+    const handleLogout = () => {
+        Alert.alert(
+            "Logout",
+            "Are you sure you want to logout?",
+            [
+                { text: "Cancel", style: "cancel" },
+                { text: "Logout", style: "destructive", onPress: () => signOut(auth) }
+            ]
+        );
+    };
+
+    const SettingItem = ({ icon: Icon, title, subtitle, onValueChange, value, type, onPress, color = colors.primary }: any) => (
+        <TouchableOpacity
+            style={styles.itemContainer}
+            onPress={onPress}
+            activeOpacity={type === 'switch' ? 1 : 0.7}
+            disabled={type === 'switch' && !onPress}
+        >
             <View style={styles.itemLeft}>
-                <View style={styles.iconBox}>
-                    <Icon size={20} color={colors.primary} />
+                <View style={[styles.iconBox, { backgroundColor: color + '15' }]}>
+                    <Icon size={20} color={color} />
                 </View>
                 <View>
                     <Text style={styles.itemTitle}>{title}</Text>
@@ -69,241 +135,394 @@ const SettingsScreen = () => {
                 <Switch
                     value={value}
                     onValueChange={onValueChange}
-                    trackColor={{ false: colors.border, true: colors.primary }}
+                    trackColor={{ false: '#E0E0E0', true: colors.primary }}
+                    thumbColor={'#fff'}
+                    ios_backgroundColor="#E0E0E0"
                 />
             ) : (
-                <Info size={18} color={colors.text.secondary} />
+                <View style={styles.itemRight}>
+                    {value && <Text style={styles.itemValue}>{value}</Text>}
+                    <ChevronRight size={18} color="#C4C4C4" />
+                </View>
             )}
-        </View>
+        </TouchableOpacity>
     );
-
-
-
-    const handleTestNotification = async () => {
-        // Create a channel
-        const channelId = await notifee.createChannel({
-            id: 'test_channel',
-            name: 'Test Channel',
-            importance: AndroidImportance.HIGH,
-        });
-
-        // Display a notification immediately for testing
-        await notifee.displayNotification({
-            title: 'Test Notification 🔔',
-            body: 'Aap ka notification system bilkul sahi kaam kr raha ha!',
-            android: {
-                channelId,
-                importance: AndroidImportance.HIGH,
-                pressAction: { id: 'default' },
-            },
-        });
-    };
 
     return (
         <SafeAreaView style={styles.container}>
-            <ScrollView>
-                <View style={styles.profileSection}>
-                    <View style={styles.avatar}>
-                        {name ? (
-                            <Text style={styles.avatarText}>{name.charAt(0).toUpperCase()}</Text>
-                        ) : (
-                            <User color={colors.primary} size={40} />
-                        )}
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 130, paddingTop: 20 }}>
+
+                {/* Profile Section */}
+                <Animated.View style={[styles.profileCard, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
+                    {/* Decorative Gradient Background */}
+                    <View style={styles.cardBg}>
+                        <Svg height="100%" width="100%">
+                            <Defs>
+                                <LinearGradient id="grad" x1="0" y1="0" x2="1" y2="1">
+                                    <Stop offset="0" stopColor={colors.primary} stopOpacity="0.05" />
+                                    <Stop offset="1" stopColor="#fff" stopOpacity="0" />
+                                </LinearGradient>
+                            </Defs>
+                            <Rect x="0" y="0" width="100%" height="100%" fill="url(#grad)" />
+                        </Svg>
                     </View>
 
-                    {isEditing ? (
-                        <View style={styles.editRow}>
-                            <RNTextInput
-                                style={styles.nameInput}
-                                value={name}
-                                onChangeText={setName}
-                                placeholder="Enter your name"
-                                autoFocus
-                            />
-                            <TouchableOpacity
-                                style={[styles.saveActionBtn, loading && { opacity: 0.5 }]}
-                                onPress={handleSaveProfile}
-                                disabled={loading}
-                            >
-                                <Save size={18} color="#fff" />
-                            </TouchableOpacity>
+                    <View style={styles.avatarContainer}>
+                        <View style={styles.avatarWrapper}>
+                            {photoURL ? (
+                                <Image source={{ uri: photoURL }} style={styles.avatarImage} />
+                            ) : name ? (
+                                <View style={styles.avatarPlaceholder}>
+                                    <Text style={styles.avatarText}>{name.charAt(0).toUpperCase()}</Text>
+                                </View>
+                            ) : (
+                                <View style={styles.avatarPlaceholder}>
+                                    <User color={colors.primary} size={32} />
+                                </View>
+                            )}
+                            {!isEditing && (
+                                <TouchableOpacity style={styles.editBadge} onPress={() => setIsEditing(true)}>
+                                    <Edit2 size={12} color="#fff" />
+                                </TouchableOpacity>
+                            )}
                         </View>
-                    ) : (
-                        <View style={styles.nameRow}>
-                            <Text style={styles.displayName}>{name || 'Add Name'}</Text>
-                            <TouchableOpacity onPress={() => setIsEditing(true)}>
-                                <Edit2 size={16} color={colors.primary} />
-                            </TouchableOpacity>
+
+                        <View style={styles.userInfo}>
+                            {isEditing ? (
+                                <View style={styles.editForm}>
+                                    <RNTextInput
+                                        style={styles.input}
+                                        value={name}
+                                        onChangeText={setName}
+                                        placeholder="Full Name"
+                                        placeholderTextColor="#999"
+                                    />
+                                    <RNTextInput
+                                        style={styles.input}
+                                        value={photoURL}
+                                        onChangeText={setPhotoURL}
+                                        placeholder="Profile Photo URL"
+                                        placeholderTextColor="#999"
+                                    />
+                                    <View style={styles.editActions}>
+                                        <TouchableOpacity
+                                            style={[styles.actionBtn, styles.cancelBtn]}
+                                            onPress={() => setIsEditing(false)}
+                                        >
+                                            <Text style={styles.cancelBtnText}>Cancel</Text>
+                                        </TouchableOpacity>
+                                        <TouchableOpacity
+                                            style={[styles.actionBtn, styles.saveBtn]}
+                                            onPress={handleSaveProfile}
+                                            disabled={loading}
+                                        >
+                                            {loading ? <ActivityIcon color="#fff" size={14} /> : <Save size={14} color="#fff" />}
+                                            <Text style={styles.saveBtnText}>Save</Text>
+                                        </TouchableOpacity>
+                                    </View>
+                                </View>
+                            ) : (
+                                <>
+                                    <Text style={styles.userName}>{name || 'Guest User'}</Text>
+                                    <Text style={styles.userEmail}>{auth.currentUser?.email}</Text>
+                                </>
+                            )}
                         </View>
-                    )}
-                    <Text style={styles.email}>{auth.currentUser?.email}</Text>
-                </View>
+                    </View>
+                </Animated.View>
 
-                <View style={styles.section}>
-                    <Text style={styles.sectionTitle}>Preferences</Text>
-                    <SettingItem
-                        icon={Bell}
-                        title="Daily Reminders"
-                        subtitle="Get notified for insulin & tests"
-                        type="switch"
-                        value={reminders}
-                        onValueChange={setReminders}
-                    />
-                    <SettingItem
-                        icon={Shield}
-                        title="Privacy Policy"
-                    />
-                    <SettingItem
-                        icon={Info}
-                        title="App Version"
-                        subtitle="1.0.0"
-                    />
-                </View>
+                {/* Preferences Section */}
+                <Animated.View style={[styles.sectionContainer, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
+                    <Text style={styles.sectionHeader}>PREFERENCES</Text>
+                    <View style={styles.sectionCard}>
+                        <SettingItem
+                            icon={Bell}
+                            title="Notifications"
+                            subtitle="Daily reminders & alerts"
+                            type="switch"
+                            value={reminders}
+                            onValueChange={setReminders}
+                        />
+                        <View style={styles.divider} />
+                        <SettingItem
+                            icon={Smartphone}
+                            title="Appearance"
+                            value="Light"
+                            onPress={() => { }}
+                        />
+                    </View>
+                </Animated.View>
 
-                <View style={styles.section}>
-                    <Text style={styles.sectionTitle}>Testing</Text>
-                    <TouchableOpacity onPress={handleTestNotification}>
+                {/* Support Section */}
+                <Animated.View style={[styles.sectionContainer, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
+                    <Text style={styles.sectionHeader}>SUPPORT</Text>
+                    <View style={styles.sectionCard}>
+                        <SettingItem
+                            icon={Star}
+                            title="Rate App"
+                            color="#F57C00"
+                            onPress={() => toastRef.current?.show('Thank you for rating!', 'success')}
+                        />
+                        <View style={styles.divider} />
+                        <SettingItem
+                            icon={Shield}
+                            title="Privacy Policy"
+                            color="#388E3C"
+                            onPress={() => navigation.navigate('PrivacyPolicy')}
+                        />
+                        <View style={styles.divider} />
+                        <SettingItem
+                            icon={Info}
+                            title="About"
+                            value="v1.0.0"
+                            color="#1976D2"
+                            onPress={() => { }}
+                        />
+                    </View>
+                </Animated.View>
+
+                {/* Dev Tools (Test) */}
+                <Animated.View style={[styles.sectionContainer, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
+                    <Text style={styles.sectionHeader}>DEVELOPER</Text>
+                    <View style={styles.sectionCard}>
                         <SettingItem
                             icon={MessageSquare}
                             title="Test Notification"
-                            subtitle="Click to send a test notification"
+                            subtitle="Trigger a local notification"
+                            onPress={handleTestNotification}
+                            color="#7B1FA2"
                         />
-                    </TouchableOpacity>
-                </View>
+                    </View>
+                </Animated.View>
 
-                <TouchableOpacity
-                    style={styles.logoutBtn}
-                    onPress={() => signOut(auth)}
-                >
-                    <LogOut size={20} color={colors.danger} />
-                    <Text style={styles.logoutText}>Logout</Text>
-                </TouchableOpacity>
+                {/* Logout Button */}
+                <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
+                    <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
+                        <LogOut size={18} color="#D32F2F" />
+                        <Text style={styles.logoutButtonText}>Log Out</Text>
+                    </TouchableOpacity>
+                    <Text style={styles.versionText}>MyHealth App v1.0.0 (Build 2024)</Text>
+                    <Text style={styles.companyText}>Developed by Asper InfoTech</Text>
+                </Animated.View>
+
             </ScrollView>
             <Toast ref={toastRef} />
         </SafeAreaView>
     );
 };
 
+// Dummy component for loading to avoid import issues if Activity is not imported
+const ActivityIcon = ({ size, color }: any) => <View style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 2, borderColor: color }} />;
+
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: colors.background,
+        backgroundColor: '#F7F8FA', // Slightly gray background for contrast
     },
-    profileSection: {
+    profileCard: {
+        margin: spacing.m,
+        backgroundColor: '#fff',
+        borderRadius: 24,
+        padding: spacing.l,
+        overflow: 'hidden',
+        position: 'relative',
+        borderWidth: 1,
+        borderColor: colors.borderColor,
+    },
+    cardBg: {
+        position: 'absolute',
+        top: 0, left: 0, right: 0, bottom: 0,
+    },
+    avatarContainer: {
+        flexDirection: 'row',
         alignItems: 'center',
-        padding: spacing.xl,
-        backgroundColor: colors.surface,
-        marginBottom: spacing.m,
+        gap: 20,
     },
-    avatar: {
-        width: 80,
-        height: 80,
-        borderRadius: 40,
-        backgroundColor: colors.primary + '20',
+    avatarWrapper: {
+        position: 'relative',
+    },
+    avatarImage: {
+        width: 70,
+        height: 70,
+        borderRadius: 35,
+        borderWidth: 3,
+        borderColor: '#fff',
+    },
+    avatarPlaceholder: {
+        width: 70,
+        height: 70,
+        borderRadius: 35,
+        marginBottom: 0,
+        backgroundColor: colors.primary + '15',
         justifyContent: 'center',
         alignItems: 'center',
-        marginBottom: spacing.m,
     },
     avatarText: {
-        fontSize: 32,
+        fontSize: 28,
         fontWeight: 'bold',
         color: colors.primary,
     },
-    displayName: {
-        fontSize: 22,
+    editBadge: {
+        position: 'absolute',
+        bottom: 0,
+        right: 0,
+        backgroundColor: colors.primary,
+        width: 24,
+        height: 24,
+        borderRadius: 12,
+        justifyContent: 'center',
+        alignItems: 'center',
+        borderWidth: 2,
+        borderColor: '#fff',
+    },
+    userInfo: {
+        flex: 1,
+    },
+    userName: {
+        fontSize: 20,
         fontWeight: '800',
         color: colors.text.primary,
-        marginBottom: 2,
+        marginBottom: 4,
     },
-    email: {
+    userEmail: {
         fontSize: 14,
         color: colors.text.secondary,
         fontWeight: '500',
     },
-    nameRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-        marginBottom: 4,
-    },
-    editRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
+    editForm: {
         gap: 10,
-        marginBottom: 10,
     },
-    nameInput: {
-        borderWidth: 1,
-        borderColor: colors.border,
-        borderRadius: 10,
-        paddingHorizontal: 15,
+    input: {
+        backgroundColor: '#F5F5F5',
+        borderRadius: 12,
+        paddingHorizontal: 12,
         paddingVertical: 8,
-        fontSize: 16,
-        color: colors.text.primary,
-        backgroundColor: colors.background,
-        minWidth: 200,
-    },
-    saveActionBtn: {
-        backgroundColor: colors.primary,
-        width: 38,
-        height: 38,
-        borderRadius: 10,
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    section: {
-        backgroundColor: colors.surface,
-        paddingHorizontal: spacing.m,
-        marginBottom: spacing.m,
-    },
-    sectionTitle: {
         fontSize: 14,
+        color: colors.text.primary,
+        borderWidth: 1,
+        borderColor: '#E0E0E0',
+    },
+    editActions: {
+        flexDirection: 'row',
+        gap: 10,
+        marginTop: 4,
+    },
+    actionBtn: {
+        paddingVertical: 6,
+        paddingHorizontal: 12,
+        borderRadius: 8,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+    },
+    cancelBtn: {
+        backgroundColor: '#F5F5F5',
+    },
+    saveBtn: {
+        backgroundColor: colors.primary,
+    },
+    cancelBtnText: {
+        fontSize: 12,
         fontWeight: '600',
         color: colors.text.secondary,
-        paddingVertical: spacing.m,
-        textTransform: 'uppercase',
     },
-    item: {
+    saveBtnText: {
+        fontSize: 12,
+        fontWeight: '600',
+        color: '#fff',
+    },
+    sectionContainer: {
+        marginBottom: spacing.l,
+        paddingHorizontal: spacing.m,
+    },
+    sectionHeader: {
+        fontSize: 12,
+        fontWeight: '700',
+        color: colors.text.secondary,
+        marginBottom: 10,
+        marginLeft: 4,
+        letterSpacing: 0.5,
+    },
+    sectionCard: {
+        backgroundColor: '#fff',
+        borderRadius: 20,
+        paddingHorizontal: spacing.m,
+        paddingVertical: 4,
+        borderWidth: 1,
+        borderColor: colors.borderColor,
+    },
+    itemContainer: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
-        paddingVertical: spacing.m,
-        borderBottomWidth: 1,
-        borderBottomColor: colors.background,
+        paddingVertical: 14,
     },
     itemLeft: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: spacing.m,
+        gap: 16,
     },
     iconBox: {
-        width: 36,
-        height: 36,
-        borderRadius: 18,
-        backgroundColor: colors.primary + '10',
+        width: 38,
+        height: 38,
+        borderRadius: 12,
         justifyContent: 'center',
         alignItems: 'center',
     },
     itemTitle: {
         fontSize: 16,
+        fontWeight: '600',
         color: colors.text.primary,
     },
     itemSubtitle: {
         fontSize: 12,
         color: colors.text.secondary,
+        marginTop: 2,
     },
-    logoutBtn: {
+    itemRight: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+    },
+    itemValue: {
+        fontSize: 14,
+        color: colors.text.secondary,
+        fontWeight: '500',
+    },
+    divider: {
+        height: 1,
+        backgroundColor: '#F5F5F5',
+        marginLeft: 54, // align with text, skipping icon
+    },
+    logoutButton: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: spacing.s,
-        marginTop: spacing.xl,
-        padding: spacing.m,
+        backgroundColor: '#FFEBEE',
+        marginHorizontal: spacing.m,
+        paddingVertical: 16,
+        borderRadius: 20,
+        gap: 10,
+        marginBottom: spacing.l,
     },
-    logoutText: {
-        color: colors.danger,
+    logoutButtonText: {
+        color: '#D32F2F',
+        fontWeight: '700',
         fontSize: 16,
-        fontWeight: '600',
+    },
+    versionText: {
+        textAlign: 'center',
+        fontSize: 12,
+        color: '#999',
+        marginBottom: 4,
+    },
+    companyText: {
+        textAlign: 'center',
+        fontSize: 13,
+        fontWeight: 'bold',
+        color: colors.primary,
+        marginBottom: spacing.xl,
+        letterSpacing: 0.5,
     }
 });
 

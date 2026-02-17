@@ -54,11 +54,8 @@ const styles = StyleSheet.create({
         borderRadius: 24,
         padding: spacing.l,
         alignItems: 'center',
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 10 },
-        shadowOpacity: 0.25,
-        shadowRadius: 15,
-        elevation: 10,
+        borderWidth: 1,
+        borderColor: colors.borderColor,
     },
     iconContainer: {
         width: 64,

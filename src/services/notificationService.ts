@@ -95,8 +95,34 @@ export const getFcmToken = async () => {
     }
 };
 
+// Handler for messages (foreground and background)
+export const onMessageReceived = async (remoteMessage: any) => {
+    try {
+        // Create the channel if it doesn't exist
+        const channelId = await notifee.createChannel({
+            id: 'default',
+            name: 'Default Channel',
+            importance: AndroidImportance.HIGH,
+        });
+
+        // Display the notification
+        await notifee.displayNotification({
+            title: remoteMessage.notification?.title || remoteMessage.data?.title || 'New Notification',
+            body: remoteMessage.notification?.body || remoteMessage.data?.body || 'You have a new message',
+            android: {
+                channelId,
+                importance: AndroidImportance.HIGH,
+                pressAction: { id: 'default' },
+                // Add small icon if you have one, e.g. 'ic_launcher'
+                // smallIcon: 'ic_launcher', 
+            },
+        });
+    } catch (error) {
+        console.error('Error displaying notification:', error);
+    }
+};
+
 export const notificationListener = () => {
-    // ... same as before
     messaging().onNotificationOpenedApp(remoteMessage => {
         console.log('Notification caused app to open from background state:', remoteMessage.notification);
     });
@@ -107,20 +133,9 @@ export const notificationListener = () => {
         }
     });
 
+    // Foreground message handler
     messaging().onMessage(async remoteMessage => {
-        // Show local notification for Firebase foreground messages
-        const channelId = await notifee.createChannel({
-            id: 'default',
-            name: 'Default Channel',
-        });
-
-        await notifee.displayNotification({
-            title: remoteMessage.notification?.title,
-            body: remoteMessage.notification?.body,
-            android: {
-                channelId,
-                pressAction: { id: 'default' },
-            },
-        });
+        console.log('FCM Message Data:', remoteMessage);
+        await onMessageReceived(remoteMessage);
     });
 };

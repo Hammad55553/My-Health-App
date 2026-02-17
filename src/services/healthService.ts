@@ -25,8 +25,9 @@ export const COLLECTIONS = {
     REMINDERS: 'reminders',
 };
 
+
 export type MealStatus = 'fasting' | 'after_meal' | 'before_meal' | 'general';
-export type RecordType = 'glucose' | 'insulin' | 'unified';
+export type RecordType = 'glucose' | 'insulin' | 'unified' | 'weight' | 'height' | 'bloodPressure' | 'eyeCare' | 'workout';
 
 export interface HealthRecord {
     id?: string;
@@ -34,19 +35,42 @@ export interface HealthRecord {
     type: RecordType;
 
     // Glucose data
-    glucoseValue?: number;
-    mealStatus?: MealStatus;
+    glucoseValue?: number | null;
+    mealStatus?: MealStatus | null;
 
     // Insulin data
-    insulinUnits?: number;
-    insulinType?: string;
+    insulinUnits?: number | null;
+    insulinType?: string | null;
+
+    // Body Metrics
+    weight?: number | null; // kg
+    height?: number | null; // cm
+
+    // Blood Pressure
+    systolic?: number | null;
+    diastolic?: number | null;
+    pulse?: number | null;
+
+    // Eye Care
+    nextCheckupDate?: any;
+    eyeNotes?: string;
+    medications?: {
+        name: string;
+        frequency: string;
+    }[];
+
+    // Workout
+    workoutType?: string;
+    durationMinutes?: number;
+    caloriesBurned?: number;
+    intensity?: 'low' | 'medium' | 'high';
 
     // Legacy support/Common
-    value?: number;
+    value?: number | null;
 
     timestamp: any;
     createdAt: any;
-    location?: string;
+    location?: string | null;
 }
 
 export const addHealthRecord = async (record: Omit<HealthRecord, 'userId' | 'createdAt'>) => {
@@ -76,6 +100,32 @@ export const getRecentRecordsQuery = (limitCount = 10) => {
         limit(limitCount)
     );
 };
+export const getAllRecordsQuery = () => {
+    const user = auth.currentUser;
+    if (!user) return null;
+
+    return query(
+        collection(db, COLLECTIONS.RECORDS),
+        where('userId', '==', user.uid),
+        orderBy('timestamp', 'desc')
+    );
+};
+
+export const getHealthRecords = async () => {
+    const user = auth.currentUser;
+    if (!user) throw new Error('User not authenticated');
+
+    const { getDocs } = await import('@react-native-firebase/firestore');
+
+    const q = query(
+        collection(db, COLLECTIONS.RECORDS),
+        where('userId', '==', user.uid),
+        orderBy('timestamp', 'desc')
+    );
+
+    const querySnapshot = await getDocs(q);
+    return querySnapshot.docs.map((doc: any) => ({ id: doc.id, ...doc.data() }));
+};
 
 export const deleteHealthRecord = async (recordId: string) => {
     const { doc, deleteDoc } = await import('@react-native-firebase/firestore');
@@ -99,13 +149,19 @@ export const getUserProfile = (userId: string) => {
     return doc(db, COLLECTIONS.USERS, userId);
 };
 
-export const updateUserProfile = async (displayName: string) => {
+export const updateUserProfile = async (displayName: string, photoURL?: string) => {
     const user = auth.currentUser;
     if (!user) throw new Error('User not authenticated');
 
-    return setDoc(doc(db, COLLECTIONS.USERS, user.uid), {
+    const data: any = {
         displayName,
         email: user.email,
         updatedAt: serverTimestamp(),
-    }, { merge: true });
+    };
+
+    if (photoURL) {
+        data.photoURL = photoURL;
+    }
+
+    return setDoc(doc(db, COLLECTIONS.USERS, user.uid), data, { merge: true });
 };

@@ -22,6 +22,7 @@ import { scheduleInsulinReminders } from '../services/notificationService';
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import Toast, { ToastRef } from '../components/Toast';
+import { getSugarLevelInfo } from '../utils/healthUtils';
 
 const AddLogScreen = ({ navigation, route }: any) => {
     const editRecord = route.params?.editRecord;
@@ -71,7 +72,11 @@ const AddLogScreen = ({ navigation, route }: any) => {
         }
     }, [editRecord]);
 
-    const insulinTypes = ['Humulin R', 'Lantus SoloStar'];
+    const [insulinTypes, setInsulinTypes] = useState(['Humulin R', 'Lantus SoloStar']);
+    const [isAddingNewInsulin, setIsAddingNewInsulin] = useState(false);
+    const [newInsulinName, setNewInsulinName] = useState('');
+    const [editingIndex, setEditingIndex] = useState<number | null>(null);
+    const [showInsulinHint, setShowInsulinHint] = useState(false);
 
     const handleSave = async () => {
         if (hasGlucose && !glucoseValue) {
@@ -90,10 +95,10 @@ const AddLogScreen = ({ navigation, route }: any) => {
         try {
             const recordData: any = {
                 type: 'unified',
-                glucoseValue: hasGlucose ? parseFloat(glucoseValue) : undefined,
-                mealStatus: hasGlucose ? mealStatus : undefined,
-                insulinUnits: hasInsulin ? parseFloat(insulinUnits) : undefined,
-                insulinType: hasInsulin ? insulinType : undefined,
+                glucoseValue: hasGlucose ? parseFloat(glucoseValue) : null,
+                mealStatus: hasGlucose ? mealStatus : null,
+                insulinUnits: hasInsulin ? parseFloat(insulinUnits) : null,
+                insulinType: hasInsulin ? insulinType : null,
                 timestamp: date,
             };
 
@@ -164,8 +169,10 @@ const AddLogScreen = ({ navigation, route }: any) => {
                 >
                     <ChevronLeft size={24} color={colors.text.primary} />
                 </TouchableOpacity>
-                <Text style={styles.headerTitle}>{editRecord ? 'Edit Log' : 'New Health Log'}</Text>
-                <View style={{ width: 40 }} />
+                <View style={styles.headerTitleContainer}>
+                    <Text style={styles.headerTitle}>{editRecord ? 'Edit Log' : 'New Entry'}</Text>
+                    <Text style={styles.headerSubtitle}>Track your daily vitals</Text>
+                </View>
             </View>
 
             <Animated.ScrollView
@@ -238,6 +245,15 @@ const AddLogScreen = ({ navigation, route }: any) => {
                                 <Text style={styles.inputUnit}>mg/dL</Text>
                             </View>
 
+                            {glucoseValue !== '' && !isNaN(parseFloat(glucoseValue)) && (
+                                <View style={[styles.statusBadge, { backgroundColor: getSugarLevelInfo(parseFloat(glucoseValue), mealStatus).color + '15' }]}>
+                                    <View style={[styles.statusDot, { backgroundColor: getSugarLevelInfo(parseFloat(glucoseValue), mealStatus).color }]} />
+                                    <Text style={[styles.statusBadgeText, { color: getSugarLevelInfo(parseFloat(glucoseValue), mealStatus).color }]}>
+                                        {getSugarLevelInfo(parseFloat(glucoseValue), mealStatus).status} ({getSugarLevelInfo(parseFloat(glucoseValue), mealStatus).range} mg/dL)
+                                    </Text>
+                                </View>
+                            )}
+
                             <View style={styles.labelRow}>
                                 <Info size={14} color={colors.text.secondary} />
                                 <Text style={styles.label}>Meal Status</Text>
@@ -302,24 +318,90 @@ const AddLogScreen = ({ navigation, route }: any) => {
                             </View>
 
                             <View style={styles.labelRow}>
-                                <Info size={14} color={colors.text.secondary} />
+                                <TouchableOpacity onPress={() => setShowInsulinHint(!showInsulinHint)} activeOpacity={0.6}>
+                                    <Info size={16} color={showInsulinHint ? colors.accent.insulin : colors.text.secondary} />
+                                </TouchableOpacity>
                                 <Text style={styles.label}>Insulin Type</Text>
                             </View>
 
+                            {showInsulinHint && (
+                                <View style={styles.hintContainer}>
+                                    <Text style={styles.hintText}>💡 Tip: Long press any insulin name to edit or rename it!</Text>
+                                </View>
+                            )}
+
                             <View style={styles.optionGrid}>
-                                {insulinTypes.map((type) => (
+                                {insulinTypes.map((type, index) => (
                                     <TouchableOpacity
-                                        key={type}
+                                        key={`${type}-${index}`}
                                         style={[
                                             styles.optionBtn,
                                             insulinType === type && { backgroundColor: colors.accent.insulin, borderColor: colors.accent.insulin }
                                         ]}
                                         onPress={() => setInsulinType(type)}
+                                        onLongPress={() => {
+                                            setEditingIndex(index);
+                                            setNewInsulinName(type);
+                                            setIsAddingNewInsulin(true);
+                                        }}
                                         activeOpacity={0.8}
                                     >
                                         <Text style={[styles.optionText, insulinType === type && styles.optionTextActive]}>{type}</Text>
                                     </TouchableOpacity>
                                 ))}
+                                {!isAddingNewInsulin ? (
+                                    <TouchableOpacity
+                                        style={[styles.optionBtn, { borderStyle: 'dashed', borderColor: colors.accent.insulin }]}
+                                        onPress={() => {
+                                            setEditingIndex(null);
+                                            setNewInsulinName('');
+                                            setIsAddingNewInsulin(true);
+                                        }}
+                                    >
+                                        <Plus size={16} color={colors.accent.insulin} />
+                                    </TouchableOpacity>
+                                ) : (
+                                    <View style={styles.addNewInline}>
+                                        <TextInput
+                                            style={styles.inlineInput}
+                                            placeholder={editingIndex !== null ? "Edit Name" : "Enter Name"}
+                                            value={newInsulinName}
+                                            onChangeText={setNewInsulinName}
+                                            autoFocus
+                                            placeholderTextColor="#999"
+                                        />
+                                        <TouchableOpacity
+                                            onPress={() => {
+                                                if (newInsulinName.trim()) {
+                                                    const name = newInsulinName.trim();
+                                                    if (editingIndex !== null) {
+                                                        const updatedTypes = [...insulinTypes];
+                                                        updatedTypes[editingIndex] = name;
+                                                        setInsulinTypes(updatedTypes);
+                                                    } else {
+                                                        if (!insulinTypes.includes(name)) {
+                                                            setInsulinTypes([...insulinTypes, name]);
+                                                        }
+                                                    }
+                                                    setInsulinType(name);
+                                                    setNewInsulinName('');
+                                                    setIsAddingNewInsulin(false);
+                                                    setEditingIndex(null);
+                                                }
+                                            }}
+                                            style={styles.checkBtn}
+                                        >
+                                            <Check size={18} color={colors.success} />
+                                        </TouchableOpacity>
+                                        <TouchableOpacity onPress={() => {
+                                            setIsAddingNewInsulin(false);
+                                            setEditingIndex(null);
+                                            setNewInsulinName('');
+                                        }}>
+                                            <Text style={{ color: colors.danger, marginLeft: 5 }}>✕</Text>
+                                        </TouchableOpacity>
+                                    </View>
+                                )}
                             </View>
                         </View>
                     )}
@@ -364,28 +446,43 @@ const styles = StyleSheet.create({
     },
     header: {
         flexDirection: 'row',
-        justifyContent: 'space-between',
         alignItems: 'center',
         paddingHorizontal: spacing.m,
-        paddingVertical: spacing.m,
-        backgroundColor: colors.surface,
+        paddingVertical: spacing.l,
+        backgroundColor: '#fff',
+        borderBottomWidth: 1,
+        borderBottomColor: colors.borderColor,
     },
     backBtn: {
-        width: 40,
-        height: 40,
-        borderRadius: 12,
+        width: 44,
+        height: 44,
+        borderRadius: 14,
         backgroundColor: colors.background,
         justifyContent: 'center',
         alignItems: 'center',
+        borderWidth: 1,
+        borderColor: colors.borderColor,
+        marginRight: 16,
+    },
+    headerTitleContainer: {
+        flex: 1,
+        justifyContent: 'center',
     },
     headerTitle: {
-        fontSize: 18,
-        fontWeight: 'bold',
+        fontSize: 20,
+        fontWeight: '800',
         color: colors.text.primary,
+        letterSpacing: 0.3,
+    },
+    headerSubtitle: {
+        fontSize: 13,
+        fontWeight: '600',
+        color: colors.text.secondary,
+        marginTop: 2,
     },
     scroll: {
         padding: spacing.m,
-        paddingBottom: 60,
+        paddingBottom: 130, // Account for floating tab bar
     },
     sectionHeader: {
         marginBottom: spacing.m,
@@ -403,60 +500,53 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         backgroundColor: '#fff',
         padding: spacing.m,
-        borderRadius: 24,
-        marginBottom: spacing.xl,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.04,
-        shadowRadius: 12,
-        elevation: 2,
+        borderRadius: 16,
+        marginBottom: spacing.l,
         borderWidth: 1,
-        borderColor: colors.border,
+        borderColor: colors.borderColor,
     },
     dateIconBox: {
-        width: 44,
-        height: 44,
-        borderRadius: 14,
+        width: 40,
+        height: 40,
+        borderRadius: 12,
         backgroundColor: colors.primary + '10',
         justifyContent: 'center',
         alignItems: 'center',
         marginRight: 12,
+        borderWidth: 1,
+        borderColor: colors.borderColor,
     },
     dateLabel: {
-        fontSize: 11,
+        fontSize: 12,
         color: colors.text.secondary,
-        fontWeight: '700',
-        textTransform: 'uppercase',
-        letterSpacing: 0.5,
+        fontWeight: '600',
+        marginBottom: 2,
     },
     dateText: {
-        fontSize: 16,
-        fontWeight: '800',
+        fontSize: 15,
+        fontWeight: '700',
         color: colors.text.primary,
     },
     editBadge: {
-        backgroundColor: colors.primary + '15',
-        paddingHorizontal: 10,
-        paddingVertical: 4,
+        backgroundColor: colors.background,
+        paddingHorizontal: 12,
+        paddingVertical: 6,
         borderRadius: 8,
+        borderWidth: 1,
+        borderColor: colors.borderColor,
     },
     editBadgeText: {
-        fontSize: 11,
+        fontSize: 12,
         color: colors.primary,
-        fontWeight: '800',
+        fontWeight: '600',
     },
     card: {
         backgroundColor: '#fff',
-        borderRadius: 0,
-        padding: spacing.m + 4,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 8 },
-        shadowOpacity: 0.05,
-        shadowRadius: 16,
-        elevation: 2,
+        borderRadius: 20,
+        padding: spacing.m,
         borderWidth: 1,
-        borderColor: colors.border,
-
+        borderColor: colors.borderColor,
+        marginBottom: spacing.m,
     },
     cardActiveGlucose: {
         borderColor: colors.accent.blood + '20',
@@ -530,53 +620,70 @@ const styles = StyleSheet.create({
         fontWeight: '800',
         letterSpacing: 0.3,
     },
+    statusBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        alignSelf: 'center',
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: 12,
+        marginBottom: spacing.l,
+        gap: 8,
+    },
+    statusDot: {
+        width: 8,
+        height: 8,
+        borderRadius: 4,
+    },
+    statusBadgeText: {
+        fontSize: 12,
+        fontWeight: 'bold',
+    },
     optionGrid: {
         flexDirection: 'row',
         flexWrap: 'wrap',
         gap: 10,
     },
-    optionBtn: {
-        paddingVertical: 10,
-        paddingHorizontal: 14,
-        borderRadius: 12,
-        backgroundColor: colors.background,
-        borderWidth: 1.5,
-        borderColor: colors.border,
-    },
-    optionText: {
-        color: colors.text.secondary,
-        fontSize: 13,
-        fontWeight: '700',
-    },
-    optionTextActive: {
-        color: '#fff',
-    },
     saveButton: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: spacing.m + 4,
-        borderRadius: 24,
-        marginTop: spacing.xxl,
+        padding: spacing.m,
+        borderRadius: 16,
+        marginTop: spacing.xl,
         gap: 10,
-        shadowColor: colors.primary,
-        shadowOffset: { width: 0, height: 10 },
-        shadowOpacity: 0.2,
-        shadowRadius: 20,
-        elevation: 8,
+        borderWidth: 1,
+        borderColor: colors.borderColor,
     },
     saveButtonEnabled: {
         backgroundColor: colors.primary,
+        borderColor: colors.primary,
     },
     saveButtonDisabled: {
-        backgroundColor: colors.text.secondary + '40',
-        shadowOpacity: 0,
-        elevation: 0,
+        backgroundColor: colors.background,
+        borderColor: colors.border,
     },
     saveButtonText: {
         color: '#fff',
-        fontSize: 17,
-        fontWeight: '800',
+        fontSize: 16,
+        fontWeight: '700',
+    },
+    optionBtn: {
+        paddingVertical: 8,
+        paddingHorizontal: 12,
+        borderRadius: 8,
+        backgroundColor: '#fff',
+        borderWidth: 1,
+        borderColor: colors.borderColor,
+    },
+    optionText: {
+        color: colors.text.secondary,
+        fontSize: 13,
+        fontWeight: '600',
+    },
+    optionTextActive: {
+        color: '#fff',
+        fontWeight: '700',
     },
     pickerContainer: {
         backgroundColor: '#fff',
@@ -594,6 +701,40 @@ const styles = StyleSheet.create({
         color: colors.primary,
         fontSize: 18,
         fontWeight: 'bold',
+    },
+    addNewInline: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: '#f5f5f5',
+        borderRadius: 10,
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+        borderWidth: 1,
+        borderColor: colors.accent.insulin,
+    },
+    inlineInput: {
+        width: 100,
+        fontSize: 13,
+        padding: 0,
+        color: colors.text.primary,
+    },
+    checkBtn: {
+        marginLeft: 8,
+        padding: 4,
+    },
+    hintContainer: {
+        backgroundColor: colors.accent.insulin + '10',
+        padding: 10,
+        borderRadius: 10,
+        marginBottom: 15,
+        borderLeftWidth: 3,
+        borderLeftColor: colors.accent.insulin,
+    },
+    hintText: {
+        fontSize: 12,
+        color: colors.text.primary,
+        fontStyle: 'italic',
+        lineHeight: 18,
     }
 });
 
