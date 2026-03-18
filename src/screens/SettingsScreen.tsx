@@ -14,7 +14,7 @@ import {
     ActivityIndicator
 } from 'react-native';
 import { colors, spacing } from '../theme';
-import { Bell, User, Shield, Info, LogOut, MessageSquare, Edit2, Save, ChevronRight, Smartphone, Star } from 'lucide-react-native';
+import { Bell, User, Shield, Info, LogOut, MessageSquare, Edit2, Save, ChevronRight, Smartphone, Star, FileDown } from 'lucide-react-native';
 import notifee, { AndroidImportance } from '@notifee/react-native';
 import { getAuth, signOut } from '@react-native-firebase/auth';
 import { onSnapshot } from '@react-native-firebase/firestore';
@@ -249,6 +249,20 @@ const SettingsScreen = ({ navigation }: any) => {
                             title="Appearance"
                             value="Light"
                             onPress={() => { }}
+                        />
+                    </View>
+                </Animated.View>
+
+                {/* Reports Section */}
+                <Animated.View style={[styles.sectionContainer, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
+                    <Text style={styles.sectionHeader}>REPORTS</Text>
+                    <View style={styles.sectionCard}>
+                        <SettingItem
+                            icon={FileDown}
+                            title="Download Health Report"
+                            subtitle="Generate PDF of your readings"
+                            color="#E91E63"
+                            onPress={() => navigation.navigate('DownloadReport')}
                         />
                     </View>
                 </Animated.View>

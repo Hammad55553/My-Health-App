@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { View, StyleSheet, TouchableOpacity, Text, ScrollView } from 'react-native';
 import { colors, spacing } from '../theme';
 import { HealthRecord } from '../services/healthService';
+import { getSugarLevelInfo } from '../utils/healthUtils';
 import HighchartsWrapper from './HighchartsWrapper';
 
 interface HealthChartsHighchartsProps {
@@ -12,8 +13,19 @@ interface HealthChartsHighchartsProps {
 
 type Granularity = 'LastDay' | 'LastWeek' | 'LastMonth' | 'Last2Months' | 'Last3Months';
 
+const formatMealStatus = (status?: string | null) => {
+    switch (status) {
+        case 'fasting': return 'Fasting';
+        case 'after_meal': return 'Post-Meal';
+        case 'before_meal': return 'Pre-Meal';
+        case 'general': return 'Normal';
+        default: return '';
+    }
+};
+
 const HealthChartsHighcharts: React.FC<HealthChartsHighchartsProps> = ({ records, height = 320, hideTitle = false }) => {
     const [granularity, setGranularity] = useState<Granularity>('LastWeek');
+    const showMarkers = granularity === 'LastDay' || granularity === 'LastWeek';
 
     const chartData = useMemo(() => {
         // Filter records based on time
@@ -74,7 +86,18 @@ const HealthChartsHighcharts: React.FC<HealthChartsHighchartsProps> = ({ records
                 iVal = r.value;
             }
 
-            glucoseData.push(gVal);
+            if (gVal !== null) {
+                const info = getSugarLevelInfo(gVal, r.mealStatus);
+                glucoseData.push({
+                    y: gVal,
+                    color: info.color,
+                    statusName: info.status,
+                    mealStatus: r.mealStatus
+                });
+            } else {
+                glucoseData.push(null);
+            }
+            
             insulinData.push(iVal);
         });
 
@@ -127,22 +150,39 @@ const HealthChartsHighcharts: React.FC<HealthChartsHighchartsProps> = ({ records
                 yAxis: 0,
                 data: chartData.series.glucose,
                 lineWidth: 3,
+                marker: {
+                    enabled: showMarkers,
+                    radius: 4,
+                    symbol: 'circle'
+                },
                 zones: [{
                     value: 70,
-                    color: '#8B4513' // Brown for Low/Hypo
+                    color: colors.low
                 }, {
-                    value: 140,
-                    color: '#32D74B' // Green for Normal
+                    value: 180, // Updated to 180 to reflect Post-Meal normal limits
+                    color: colors.success
                 }, {
-                    color: '#FF453A' // Red for High/Hyper
+                    color: colors.danger
                 }],
-                tooltip: { valueSuffix: ' mg/dL' }
+                tooltip: { 
+                    valueSuffix: ' mg/dL',
+                    pointFormatter: function (this: any) {
+                        const statusStr = formatMealStatus(this.mealStatus);
+                        const displayStatus = statusStr ? `(${statusStr}: ${this.statusName})` : `(${this.statusName})`;
+                        return `<span style="color:${this.color}">\u25CF</span> ${this.series.name}: <b>${this.y}</b> ${displayStatus}<br/>`;
+                    }
+                }
             }, {
                 name: 'Insulin',
                 type: 'spline',
                 yAxis: 1,
                 data: chartData.series.insulin,
                 color: colors.accent.insulin,
+                marker: {
+                    enabled: showMarkers,
+                    radius: 4,
+                    symbol: 'circle'
+                },
                 tooltip: { valueSuffix: ' units' }
             }],
             credits: { enabled: false },

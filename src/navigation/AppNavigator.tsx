@@ -19,6 +19,7 @@ import WorkoutScreen from '../screens/WorkoutScreen';
 import ComingSoonScreen from '../screens/ComingSoonScreen';
 import PrivacyPolicyScreen from '../screens/PrivacyPolicyScreen';
 import SplashScreen from '../screens/SplashScreen';
+import DownloadReportScreen from '../screens/DownloadReportScreen';
 import { colors } from '../theme';
 
 const Stack = createStackNavigator();
@@ -178,6 +179,7 @@ export default function AppNavigator() {
                         <Stack.Screen name="EyeCare" component={EyeCareScreen} />
                         <Stack.Screen name="Workout" component={WorkoutScreen} />
                         <Stack.Screen name="ComingSoon" component={ComingSoonScreen} />
+                        <Stack.Screen name="DownloadReport" component={DownloadReportScreen} />
                         <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} />
                     </>
                 ) : (

@@ -146,6 +146,7 @@ const DayCard = ({ day, navigation, onDelete, index }: { day: DayGroup, navigati
                             {!isCapturing && (
                                 <View style={[styles.col, { flex: 0.6 }]}><Text style={styles.colHeader}></Text></View>
                             )}
+
                         </View>
 
                         {day.records.map((record, rIdx) => {
@@ -165,6 +166,7 @@ const DayCard = ({ day, navigation, onDelete, index }: { day: DayGroup, navigati
                                                 <Text style={[styles.valueText, { color: level.color }]}>
                                                     {val ?? '-'}
                                                 </Text>
+
                                             );
                                         })()}
                                     </View>
@@ -218,12 +220,12 @@ const DayCard = ({ day, navigation, onDelete, index }: { day: DayGroup, navigati
                                 <Text style={styles.refText}><Text style={{ fontWeight: '700' }}>Low:</Text> &lt;70</Text>
                             </View>
                             <View style={styles.refItem}>
-                                <View style={[styles.refDot, { backgroundColor: '#388E3C' }]} />
-                                <Text style={styles.refText}><Text style={{ fontWeight: '700' }}>Normal:</Text> 70-130</Text>
+                                <View style={[styles.refDot, { backgroundColor: colors.success }]} />
+                                <Text style={styles.refText}><Text style={{ fontWeight: '700' }}>Normal:</Text> 70-140</Text>
                             </View>
                             <View style={styles.refItem}>
-                                <View style={[styles.refDot, { backgroundColor: '#F57C00' }]} />
-                                <Text style={styles.refText}><Text style={{ fontWeight: '700' }}>High:</Text> &gt;130</Text>
+                                <View style={[styles.refDot, { backgroundColor: colors.warning }]} />
+                                <Text style={styles.refText}><Text style={{ fontWeight: '700' }}>High:</Text> &gt;140</Text>
                             </View>
                             <View style={styles.refItem}>
                                 <View style={[styles.refDot, { backgroundColor: colors.danger }]} />
@@ -304,12 +306,7 @@ const HistoryScreen = ({ navigation, route }: any) => {
 
             if (isNaN(dateVal.getTime())) return;
 
-            // Filter out non-sugar/insulin related records
-            // This prevents "ghost" rows when height/weight/bp are added
-            if (['weight', 'height', 'bloodPressure'].includes(record.type)) return;
-            // Also filter unified records that have no sugar/insulin data
-            if (record.type === 'unified' && record.glucoseValue == null && record.insulinUnits == null) return;
-
+            // Show all records accurately
             const dateStr = dateVal.toISOString().split('T')[0];
             if (selectedFilterDate && dateStr !== selectedFilterDate) return;
 
@@ -335,6 +332,22 @@ const HistoryScreen = ({ navigation, route }: any) => {
                 })
             }));
     }, [records, selectedFilterDate]);
+
+    const stats = useMemo(() => {
+        const counts = { high: 0, normal: 0, low: 0 };
+        groupedRecords.forEach(day => {
+            day.records.forEach(record => {
+                const val = record.glucoseValue ?? (record.type === 'glucose' ? record.value : undefined);
+                if (val != null) {
+                    const info = getSugarLevelInfo(val, record.mealStatus);
+                    if (info.status === 'High') counts.high++;
+                    else if (info.status === 'Low') counts.low++;
+                    else if (info.status === 'Normal') counts.normal++;
+                }
+            });
+        });
+        return counts;
+    }, [groupedRecords]);
 
     const markedDates = useMemo(() => {
         const marked: any = {};
@@ -440,6 +453,23 @@ const HistoryScreen = ({ navigation, route }: any) => {
                     <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />
                 }
             >
+                {groupedRecords.length > 0 && (
+                    <View style={styles.summaryStats}>
+                        <View style={[styles.statBox, { borderColor: colors.danger }]}>
+                            <Text style={[styles.statValue, { color: colors.danger }]}>{stats.high}</Text>
+                            <Text style={styles.statLabel}>High</Text>
+                        </View>
+                        <View style={[styles.statBox, { borderColor: colors.success }]}>
+                            <Text style={[styles.statValue, { color: colors.success }]}>{stats.normal}</Text>
+                            <Text style={styles.statLabel}>Normal</Text>
+                        </View>
+                        <View style={[styles.statBox, { borderColor: colors.low }]}>
+                            <Text style={[styles.statValue, { color: colors.low }]}>{stats.low}</Text>
+                            <Text style={styles.statLabel}>Low</Text>
+                        </View>
+                    </View>
+                )}
+
                 {groupedRecords.length === 0 ? (
                     <View style={styles.emptyState}>
                         <Text style={styles.emptyText}>No records found</Text>
@@ -703,7 +733,35 @@ const styles = StyleSheet.create({
     emptyText: {
         color: colors.text.secondary,
         fontSize: 16,
-    }
+    },
+    summaryStats: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        marginBottom: spacing.l,
+        gap: 12,
+    },
+    statBox: {
+        flex: 1,
+        backgroundColor: '#fff',
+        borderRadius: 16,
+        padding: 12,
+        alignItems: 'center',
+        borderWidth: 1,
+        borderBottomWidth: 2,
+        borderColor: colors.borderColor,
+
+    },
+    statValue: {
+        fontSize: 22,
+        fontWeight: '800',
+    },
+    statLabel: {
+        fontSize: 10,
+        fontWeight: '700',
+        color: colors.text.secondary,
+        textTransform: 'uppercase',
+        marginTop: 2,
+    },
 });
 
 export default HistoryScreen;

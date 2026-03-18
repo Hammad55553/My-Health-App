@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, Animated, StyleSheet } from 'react-native';
-import { Activity, Droplet, Clock } from 'lucide-react-native';
+import { Activity, Droplet, Clock, Scale, Heart, Dumbbell, Eye } from 'lucide-react-native';
 import { colors, spacing } from '../../theme';
 import { HealthRecord, MealStatus } from '../../services/healthService';
 import { getSugarLevelInfo } from '../../utils/healthUtils';
@@ -19,14 +19,35 @@ const RecentLogs: React.FC<RecentLogsProps> = ({ records, navigation, fadeAnim, 
     };
 
     const validRecords = records.filter(item => {
-        const glucoseVal = item.glucoseValue ?? (item.type === 'glucose' ? item.value : undefined);
-        const hasGlucose = glucoseVal !== undefined && glucoseVal !== null && Number(glucoseVal) > 0;
-
-        const insulinVal: any = item.insulinUnits ?? (item.type === 'insulin' ? item.value : undefined);
-        const hasInsulin = insulinVal !== undefined && insulinVal !== null && (typeof insulinVal === 'string' ? insulinVal.trim() !== '' : Number(insulinVal) > 0);
-
-        return hasGlucose || hasInsulin;
+        // Show all recent activities for this user
+        return true;
     });
+
+    const getRecordTitle = (item: HealthRecord) => {
+        switch (item.type) {
+            case 'glucose':
+                return 'Blood Sugar';
+            case 'insulin':
+                return 'Insulin Dose';
+            case 'bloodPressure':
+                return 'Blood Pressure';
+            case 'weight':
+                return 'Weight';
+            case 'height':
+                return 'Height';
+            case 'workout':
+                return 'Workout';
+            case 'eyeCare':
+                return 'Eye Care';
+            default:
+                if (item.type === 'unified') {
+                    if (item.glucoseValue && item.insulinUnits) return 'Sugar & Insulin';
+                    if (item.insulinUnits) return 'Insulin Dose';
+                    return 'Blood Sugar';
+                }
+                return 'Health Log';
+        }
+    };
 
     return (
         <View style={styles.container}>
@@ -57,17 +78,26 @@ const RecentLogs: React.FC<RecentLogsProps> = ({ records, navigation, fadeAnim, 
                                 activeOpacity={0.7}
                             >
                                 <View style={styles.recordLeft}>
-                                    <View style={[styles.recordIconBox, { backgroundColor: (item.glucoseValue || item.type === 'glucose') ? colors.accent.blood + '15' : colors.accent.insulin + '15' }]}>
-                                        {(item.glucoseValue || item.type === 'glucose') ? (
-                                            <Activity size={20} color={colors.accent.blood} />
-                                        ) : (
-                                            <Droplet size={20} color={colors.accent.insulin} />
-                                        )}
+                                    <View style={[styles.recordIconBox, { 
+                                        backgroundColor: 
+                                            (item.type === 'glucose' || item.type === 'bloodPressure') ? colors.accent.blood + '15' : 
+                                            (item.type === 'insulin' || item.type === 'unified') ? colors.accent.insulin + '15' : 
+                                            (item.type === 'weight' || item.type === 'height') ? colors.success + '15' : 
+                                            item.type === 'workout' ? colors.primary + '15' : 
+                                            item.type === 'eyeCare' ? colors.secondary + '15' : 
+                                            colors.primary + '15' 
+                                    }]}>
+                                        {item.type === 'insulin' || (item.type === 'unified' && !item.glucoseValue) ? <Droplet size={20} color={colors.accent.insulin} /> :
+                                         item.type === 'bloodPressure' ? <Heart size={20} color={colors.accent.blood} /> :
+                                         (item.type === 'weight' || item.type === 'height') ? <Scale size={20} color={colors.success} /> :
+                                         item.type === 'workout' ? <Dumbbell size={20} color={colors.primary} /> :
+                                         item.type === 'eyeCare' ? <Eye size={20} color={colors.secondary} /> :
+                                         (item.type === 'glucose' || item.type === 'unified') ? <Activity size={20} color={colors.accent.blood} /> :
+                                         <Activity size={20} color={colors.primary} />}
                                     </View>
                                     <View style={styles.recordInfo}>
                                         <Text style={styles.recordTitle}>
-                                            {item.glucoseValue && item.insulinUnits ? 'Combined Log' :
-                                                item.glucoseValue || item.type === 'glucose' ? 'Blood Sugar' : 'Insulin Dose'}
+                                            {getRecordTitle(item)}
                                         </Text>
                                         <View style={styles.recordTimeRow}>
                                             <Clock size={12} color={colors.text.secondary} />
@@ -79,14 +109,45 @@ const RecentLogs: React.FC<RecentLogsProps> = ({ records, navigation, fadeAnim, 
                                 </View>
 
                                 <View style={styles.recordRight}>
-                                    {item.glucoseValue !== undefined && (
+                                    {/* Glucose Value */}
+                                    {(item.glucoseValue !== undefined && item.glucoseValue !== null) && (
                                         <Text style={[styles.recordValSugar, { color: getSugarColor(item.glucoseValue, item.mealStatus) }]}>
                                             {item.glucoseValue} <Text style={styles.miniUnit}>mg</Text>
                                         </Text>
                                     )}
-                                    {item.insulinUnits !== undefined && (
+                                    {/* Insulin Value */}
+                                    {item.insulinUnits !== undefined && item.insulinUnits !== null && (
                                         <Text style={styles.recordValInsulin}>
                                             {item.insulinUnits} <Text style={styles.miniUnit}>u</Text>
+                                        </Text>
+                                    )}
+                                    {/* Blood Pressure */}
+                                    {item.type === 'bloodPressure' && (
+                                        <Text style={[styles.recordValSugar, { color: colors.accent.blood }]}>
+                                            {item.systolic}/{item.diastolic} <Text style={styles.miniUnit}>mmHg</Text>
+                                        </Text>
+                                    )}
+                                    {/* Weight / Height */}
+                                    {item.type === 'weight' && (
+                                        <Text style={[styles.recordValSugar, { color: colors.success }]}>
+                                            {item.weight} <Text style={styles.miniUnit}>kg</Text>
+                                        </Text>
+                                    )}
+                                    {item.type === 'height' && (
+                                        <Text style={[styles.recordValSugar, { color: colors.success }]}>
+                                            {item.height} <Text style={styles.miniUnit}>cm</Text>
+                                        </Text>
+                                    )}
+                                    {/* Workout */}
+                                    {item.type === 'workout' && (
+                                        <Text style={[styles.recordValSugar, { color: colors.primary }]}>
+                                            {item.durationMinutes} <Text style={styles.miniUnit}>min</Text>
+                                        </Text>
+                                    )}
+                                    {/* Eye Care */}
+                                    {item.type === 'eyeCare' && (
+                                        <Text style={[styles.recordValSugar, { color: colors.secondary }]}>
+                                            Checked
                                         </Text>
                                     )}
                                 </View>
